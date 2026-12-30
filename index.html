@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Flash</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #111;
+  }
+
+  #flashLayer {
+    position: fixed;
+    inset: 0;
+  }
+
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(6px);
+    border-radius: 16px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: #fff;
+    font-family: -apple-system, "Hiragino Sans", "Helvetica Neue", sans-serif;
+    font-size: 13px;
+    z-index: 10;
+    transition: opacity 0.3s;
+    max-width: 92vw;
+  }
+
+  .controls.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  input[type="range"] {
+    width: 100px;
+  }
+
+  button {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.4);
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  button:active {
+    background: rgba(255,255,255,0.3);
+  }
+
+  .toggleBtn {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 11;
+    background: rgba(0,0,0,0.4);
+    border: none;
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .swatches {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.5);
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .swatch.selected {
+    border-color: #fff;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.6);
+  }
+
+  input[type="color"] {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .checkRow label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .note {
+    font-size: 11px;
+    opacity: 0.7;
+    max-width: 280px;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<div id="flashLayer"></div>
+
+<button class="toggleBtn" id="toggleUI">操作を隠す</button>
+
+<div class="controls" id="controls">
+  <div class="row swatches" id="swatches"></div>
+
+  <div class="row">
+    <label for="customColor">色1</label>
+    <input type="color" id="customColor" value="#00c853">
+    <label for="customColor2">色2</label>
+    <input type="color" id="customColor2" value="#ffffff">
+    <div class="checkRow">
+      <label><input type="checkbox" id="twoColorMode"> 2色点滅</label>
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="playPause">一時停止</button>
+    <label for="speed">速さ</label>
+    <input type="range" id="speed" min="0.3" max="6" step="0.1" value="3">
+    <label for="sharp">ビカビカ度</label>
+    <input type="range" id="sharp" min="1" max="20" step="1" value="10">
+  </div>
+
+  <div class="row">
+    <button id="soundBtn">🔊 振って効果音: OFF</button>
+    <label for="shakeSens">感度</label>
+    <input type="range" id="shakeSens" min="1" max="10" step="1" value="5">
+  </div>
+
+  <div class="note">※ 高速の点滅は光過敏性のある方には発作のリスクがあります。長時間の直視は避け、気分が悪くなったらすぐに止めてください。</div>
+</div>
+
+<script>
+  const layer = document.getElementById('flashLayer');
+  const speedSlider = document.getElementById('speed');
+  const sharpSlider = document.getElementById('sharp');
+  const playPauseBtn = document.getElementById('playPause');
+  const toggleUIBtn = document.getElementById('toggleUI');
+  const controls = document.getElementById('controls');
+  const swatchesEl = document.getElementById('swatches');
+  const customColorInput = document.getElementById('customColor');
+  const customColor2Input = document.getElementById('customColor2');
+  const twoColorModeInput = document.getElementById('twoColorMode');
+
+  const presetColors = [
+    { name: '緑', color: '#00c853' },
+    { name: '紫', color: '#a020f0' },
+    { name: '黄緑', color: '#9acd32' },
+    { name: '赤', color: '#ff3b30' },
+    { name: '青', color: '#0a6cff' },
+    { name: '水色', color: '#00c8e0' },
+    { name: 'オレンジ', color: '#ff8c00' },
+    { name: 'ピンク', color: '#ff2d92' },
+    { name: '黄色', color: '#f5d800' },
+    { name: '白', color: '#ffffff' },
+  ];
+
+  let currentColor = presetColors[0].color;
+
+  function buildSwatches() {
+    presetColors.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'swatch';
+      btn.style.background = p.color;
+      btn.title = p.name;
+      btn.addEventListener('click', () => {
+        setColor(p.color);
+      });
+      swatchesEl.appendChild(btn);
+    });
+    updateSwatchSelection();
+  }
+
+  function updateSwatchSelection() {
+    [...swatchesEl.children].forEach((btn, i) => {
+      btn.classList.toggle('selected', presetColors[i].color === currentColor);
+    });
+  }
+
+  function setColor(hex) {
+    currentColor = hex;
+    customColorInput.value = hex;
+    updateSwatchSelection();
+  }
+
+  buildSwatches();
+  setColor(currentColor);
+
+  customColorInput.addEventListener('input', (e) => {
+    setColor(e.target.value);
+  });
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.replace('#',''), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function lerpColor(hexA, hexB, t) {
+    const a = hexToRgb(hexA), b = hexToRgb(hexB);
+    const r = Math.round(a[0] + (b[0]-a[0])*t);
+    const g = Math.round(a[1] + (b[1]-a[1])*t);
+    const bl = Math.round(a[2] + (b[2]-a[2])*t);
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  // WCAG的な配慮: 1秒あたりのフラッシュ回数が約3回を超えないように
+  // 速さスライダーの範囲 (0.3〜6) はそのまま「周波数(Hz) = speed/2」に対応するよう設計済み
+  // (speed=6 のとき 3Hz が上限)
+
+  let playing = true;
+  let start = performance.now();
+  let elapsedAtPause = 0;
+
+  function frame(now) {
+    if (playing) {
+      const t = (now - start) / 1000;
+      const speed = parseFloat(speedSlider.value);
+      const sharpness = parseFloat(sharpSlider.value); // 1 = smooth, 20 = near-square
+
+      const sinVal = Math.sin(t * speed * Math.PI); // -1..1
+      const sign = Math.sign(sinVal) || 1;
+      const shaped = 0.5 + 0.5 * sign * Math.pow(Math.abs(sinVal), 1 / sharpness); // 0..1, sharpened
+
+      if (twoColorModeInput.checked) {
+        layer.style.background = lerpColor(customColorInput.value, customColor2Input.value, shaped);
+        layer.style.filter = 'none';
+      } else {
+        layer.style.background = customColorInput.value;
+        const brightness = 10 + 90 * shaped; // 10%〜100%のフルスイング
+        layer.style.filter = `brightness(${brightness}%)`;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  playPauseBtn.addEventListener('click', () => {
+    playing = !playing;
+    if (playing) {
+      start = performance.now() - elapsedAtPause;
+      playPauseBtn.textContent = '一時停止';
+    } else {
+      elapsedAtPause = performance.now() - start;
+      playPauseBtn.textContent = '再生';
+    }
+  });
+
+  toggleUIBtn.addEventListener('click', () => {
+    controls.classList.toggle('hidden');
+    toggleUIBtn.textContent = controls.classList.contains('hidden') ? '操作を表示' : '操作を隠す';
+  });
+
+  layer.addEventListener('click', (e) => {
+    // 操作を隠している間は、画面タップで止まらないようにする
+    if (controls.classList.contains('hidden')) return;
+    if (e.target === layer) {
+      playPauseBtn.click();
+    }
+  });
+
+  // ===== 振ったら「ヒュイン！」 =====
+  const soundBtn = document.getElementById('soundBtn');
+  const shakeSens = document.getElementById('shakeSens');
+  let audioCtx = null;
+  let soundOn = false;
+  let lastShake = 0;
+
+  function playHuin() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.5, now + 0.02);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1500, now);
+    filter.frequency.exponentialRampToValueAtTime(7000, now + 0.12);
+    filter.Q.value = 6;
+
+    // メイン: 急に駆け上がって、少し落ち着く「ヒュイン」
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(350, now);
+    osc.frequency.exponentialRampToValueAtTime(2400, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(1500, now + 0.4);
+
+    // 少しデチューンした2本目でキラっとした厚みを出す
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'square';
+    osc2.frequency.setValueAtTime(352, now);
+    osc2.frequency.exponentialRampToValueAtTime(2420, now + 0.12);
+    osc2.frequency.exponentialRampToValueAtTime(1510, now + 0.4);
+    const g2 = audioCtx.createGain();
+    g2.gain.value = 0.25;
+
+    osc.connect(filter);
+    osc2.connect(g2).connect(filter);
+    filter.connect(master).connect(audioCtx.destination);
+
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 0.5);
+    osc2.stop(now + 0.5);
+  }
+
+  let gotMotion = false;
+
+  function onMotion(e) {
+    gotMotion = true;
+    const a = e.acceleration && e.acceleration.x !== null ? e.acceleration : null;
+    let mag;
+    if (a) {
+      mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+    } else {
+      const g = e.accelerationIncludingGravity;
+      if (!g) return;
+      mag = Math.abs(Math.hypot(g.x || 0, g.y || 0, g.z || 0) - 9.8);
+    }
+    // 感度1(鈍い)〜10(敏感) → しきい値 30〜8 m/s²
+    const sens = parseFloat(shakeSens.value);
+    const threshold = 30 - (sens - 1) * (22 / 9);
+    const now = performance.now();
+    if (mag > threshold && now - lastShake > 500) {
+      lastShake = now;
+      playHuin();
+    }
+  }
+
+  async function enableSound() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+    // iOS は許可が必要
+    if (typeof DeviceMotionEvent !== 'undefined' &&
+        typeof DeviceMotionEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res !== 'granted') {
+          soundBtn.textContent = '🔊 モーション未許可';
+          return false;
+        }
+      } catch (err) {
+        soundBtn.textContent = '🔊 許可できません';
+        return false;
+      }
+    }
+    window.addEventListener('devicemotion', onMotion);
+    return true;
+  }
+
+  soundBtn.addEventListener('click', async () => {
+    if (!soundOn) {
+      const ok = await enableSound();
+      if (!ok) return;
+      soundOn = true;
+      soundBtn.textContent = '🔊 振って効果音: ON';
+      playHuin(); // 試し鳴らし
+      // センサーが動いていない場合（https以外・モーション許可オフなど）は知らせる
+      gotMotion = false;
+      setTimeout(() => {
+        if (soundOn && !gotMotion) {
+          soundBtn.textContent = '🔊 センサー反応なし(httpsで開いてね)';
+        }
+      }, 1500);
+    } else {
+      soundOn = false;
+      window.removeEventListener('devicemotion', onMotion);
+      soundBtn.textContent = '🔊 振って効果音: OFF';
+    }
+  });
+</script>
+
+</body>
+</html>
