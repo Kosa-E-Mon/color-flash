@@ -304,30 +304,30 @@
 
     const master = audioCtx.createGain();
     master.gain.setValueAtTime(0.0001, now);
-    master.gain.exponentialRampToValueAtTime(0.5, now + 0.02);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+    master.gain.exponentialRampToValueAtTime(0.28, now + 0.015);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
 
+    // やわらかい音にするため、高音をカット
     const filter = audioCtx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1500, now);
-    filter.frequency.exponentialRampToValueAtTime(7000, now + 0.12);
-    filter.Q.value = 6;
+    filter.frequency.value = 3200;
+    filter.Q.value = 0.7;
 
-    // メイン: 急に駆け上がって、少し落ち着く「ヒュイン」
+    // メイン: サイン波でふわっと上がって、すっと消える「ヒュイン」
     const osc = audioCtx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(350, now);
-    osc.frequency.exponentialRampToValueAtTime(2400, now + 0.12);
-    osc.frequency.exponentialRampToValueAtTime(1500, now + 0.4);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(1250, now + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(1040, now + 0.35);
 
-    // 少しデチューンした2本目でキラっとした厚みを出す
+    // 1オクターブ上を少し混ぜて、鈴のような柔らかいキラキラ感を出す
     const osc2 = audioCtx.createOscillator();
-    osc2.type = 'square';
-    osc2.frequency.setValueAtTime(352, now);
-    osc2.frequency.exponentialRampToValueAtTime(2420, now + 0.12);
-    osc2.frequency.exponentialRampToValueAtTime(1510, now + 0.4);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(1040, now);
+    osc2.frequency.exponentialRampToValueAtTime(2500, now + 0.11);
+    osc2.frequency.exponentialRampToValueAtTime(2080, now + 0.35);
     const g2 = audioCtx.createGain();
-    g2.gain.value = 0.25;
+    g2.gain.value = 0.18;
 
     osc.connect(filter);
     osc2.connect(g2).connect(filter);
@@ -335,8 +335,8 @@
 
     osc.start(now);
     osc2.start(now);
-    osc.stop(now + 0.5);
-    osc2.stop(now + 0.5);
+    osc.stop(now + 0.45);
+    osc2.stop(now + 0.45);
   }
 
   let gotMotion = false;
