@@ -158,6 +158,11 @@
     <button id="soundBtn">🔊 振って効果音: OFF</button>
     <label for="shakeSens">感度</label>
     <input type="range" id="shakeSens" min="1" max="10" step="1" value="5">
+    <label for="soundType">音</label>
+    <select id="soundType">
+      <option value="boing" selected>びょ〜よ〜ん</option>
+      <option value="huin">ヒュイン</option>
+    </select>
   </div>
 
   <div class="note">※ 高速の点滅は光過敏性のある方には発作のリスクがあります。長時間の直視は避け、気分が悪くなったらすぐに止めてください。</div>
@@ -298,6 +303,54 @@
   let soundOn = false;
   let lastShake = 0;
 
+  const soundType = document.getElementById('soundType');
+
+  // びょ〜よ〜ん: 勢いよく跳ね上がってから、ゆらゆら揺れながら落ち着くバネの音
+  function playBoing() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const dur = 1.0;
+
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.3, now + 0.02);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2200;
+    filter.Q.value = 0.7;
+
+    // 土台の音程: 「びょ〜」と跳ね上がり、ゆっくり下がる
+    const osc = audioCtx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(460, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(280, now + dur);
+
+    // 「よ〜ん」: 音程が揺れる(だんだん小さく、ゆっくりに)
+    const lfo = audioCtx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(11, now);
+    lfo.frequency.exponentialRampToValueAtTime(5, now + dur);
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.setValueAtTime(130, now);
+    lfoGain.gain.exponentialRampToValueAtTime(4, now + dur);
+    lfo.connect(lfoGain).connect(osc.frequency);
+
+    osc.connect(filter).connect(master).connect(audioCtx.destination);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + dur + 0.05);
+    lfo.stop(now + dur + 0.05);
+  }
+
+  function playSound() {
+    if (soundType.value === 'boing') playBoing();
+    else playHuin();
+  }
+
   function playHuin() {
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
@@ -356,9 +409,9 @@
     const sens = parseFloat(shakeSens.value);
     const threshold = 30 - (sens - 1) * (22 / 9);
     const now = performance.now();
-    if (mag > threshold && now - lastShake > 500) {
+    if (mag > threshold && now - lastShake > 800) {
       lastShake = now;
-      playHuin();
+      playSound();
     }
   }
 
@@ -393,7 +446,7 @@
       if (!ok) return;
       soundOn = true;
       soundBtn.textContent = '🔊 振って効果音: ON';
-      playHuin(); // 試し鳴らし
+      playSound(); // 試し鳴らし
       // センサーが動いていない場合（https以外・モーション許可オフなど）は知らせる
       gotMotion = false;
       setTimeout(() => {
