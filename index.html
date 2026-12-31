@@ -161,6 +161,7 @@
     <label for="soundType">音</label>
     <select id="soundType">
       <option value="boing" selected>びょ〜よ〜ん</option>
+      <option value="mokugyo">木魚</option>
       <option value="huin">ヒュイン</option>
     </select>
   </div>
@@ -346,8 +347,61 @@
     lfo.stop(now + dur + 0.05);
   }
 
+  // 木魚: 「ポクッ」と乾いた木の響き。短く鳴ってすぐ消える
+  function playMokugyo() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.7, now + 0.003);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    master.connect(audioCtx.destination);
+
+    // 胴の響き: 打った瞬間だけ音程が少し下がる
+    const body = audioCtx.createOscillator();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(820, now);
+    body.frequency.exponentialRampToValueAtTime(560, now + 0.05);
+    const bodyGain = audioCtx.createGain();
+    bodyGain.gain.setValueAtTime(1, now);
+    body.connect(bodyGain).connect(master);
+
+    // 木らしい倍音(整数倍ではない位置)を、すぐ消える音で足す
+    const over = audioCtx.createOscillator();
+    over.type = 'sine';
+    over.frequency.setValueAtTime(1280, now);
+    over.frequency.exponentialRampToValueAtTime(900, now + 0.04);
+    const overGain = audioCtx.createGain();
+    overGain.gain.setValueAtTime(0.35, now);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    over.connect(overGain).connect(master);
+
+    // 叩いた瞬間の「コッ」というノイズ
+    const len = Math.floor(audioCtx.sampleRate * 0.02);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buf;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1800;
+    bp.Q.value = 1.2;
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.value = 0.25;
+    noise.connect(bp).connect(noiseGain).connect(master);
+
+    body.start(now);
+    over.start(now);
+    noise.start(now);
+    body.stop(now + 0.25);
+    over.stop(now + 0.25);
+  }
+
   function playSound() {
-    if (soundType.value === 'boing') playBoing();
+    if (soundType.value === 'mokugyo') playMokugyo();
+    else if (soundType.value === 'boing') playBoing();
     else playHuin();
   }
 
@@ -409,7 +463,7 @@
     const sens = parseFloat(shakeSens.value);
     const threshold = 30 - (sens - 1) * (22 / 9);
     const now = performance.now();
-    if (mag > threshold && now - lastShake > 800) {
+    if (mag > threshold && now - lastShake > (soundType.value === 'mokugyo' ? 350 : 800)) {
       lastShake = now;
       playSound();
     }
